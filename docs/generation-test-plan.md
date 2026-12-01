@@ -4,10 +4,10 @@ Reference, not state. `docs/spec-tracker.md` wins. Specified chat 38; not run. I
 
 ## 1. Questions it answers
 1. How often does a call go bad (fails validation on the first try, or fails outright), and why?
-2. Whole set in one call, or one call per lesson in parallel (C5.4)?
+2. What the default whole-set request costs, and how often it fails first try, against one call per lesson (C5.4; whole set is the default since chat 39, D394).
 3. Opus 5.5 at medium effort, Opus 5.5 at low effort, or Sonnet 5.5, per surface (C5.8)?
 4. Cost per set, per block plan, per live turn, and projected per learner per month at each learner's pace (C5.9, D293).
-5. Wait time per call: block plan (plan reveal, C3.12), set (the post-quiz review, C4.17), live turn.
+5. Wait time per call: block plan (plan reveal, C3.12), set, live turn. **Direct calls must finish inside the edge function's 150-second limit (E.19):** the block plan at reveal, a single per-lesson call and every live turn are measured against it.
 6. Cost per partner turn, which sets the partner's caps (C5.7, D366).
 7. Whether a beginner story at about 100 known words passes the 95% rule (C4.14, D392).
 
@@ -43,12 +43,12 @@ Per arm: about 3 partner sessions of 12-15 turns, with a cheap model playing the
 - First-try validation failures per lesson and per set, by validator and failure class.
 - Calls that fail outright: broken output, cut off, timed out.
 - Critic flags; attempts per lesson to pass; final failures that fell back to a review lesson.
-- Tokens in, out and cached; cost; wait time, per call.
+- Tokens in, out and cached; cost; wait time, per call; whether each direct call fits 150 seconds.
 - Projected monthly cost per learner at that learner's pace.
 - **Blind read:** about 40 shuffled sentences per arm, model hidden, each marked right, wrong or unnatural with a note. A reader chosen by Omar and Marwan.
 
 ## 6. Decision rules, fixed before the run (placeholders)
-- **Call shape:** whole set if under about 10% of lessons fail validation on the first try and a set is ready within about 5-10 minutes; otherwise per lesson.
+- **Call shape:** whole set is the default (D394). The test reports both shapes' cost and first-try failures; switching to per lesson is a later call on those numbers, not an automatic rule. Production prices sets at Batch API rates, half the direct price (E.19).
 - **Model per surface:** Sonnet replaces Opus if its first-try pass rate is within 10 points, the blind read finds at most 1 extra error per 100 sentences, and it costs at most 60%.
 - **Story gate:** the 100-word placeholder stands if the beginner story passes the 95% check within 3 attempts; otherwise it is raised.
 

@@ -587,18 +587,18 @@ Every content call receives from code:
 
 **Output is a fixed schema enforced by the API**, so a malformed reply cannot come back. Each Arabic token names its source (a dictionary id, a conjugation-table cell or a particle-allowlist id) plus any declared prefixes and endings. Each line carries display Arabic, vowelled `tts_text` (C9.2), romanization, English, its grammar-point and milestone tags, and its position (graded or input).
 
-#### C5.4 Generation pipeline (D378, D381)
+#### C5.4 Generation pipeline (D378, D381, D394)
 1. **Code builds the set:** lessons, types, declared items, expected dates (§C3, C4.3).
-2. **Content call or calls.** Two call shapes are specified, sharing C5.3's inputs and differing only in size; the generation test (C5.14) picks one:
-   - **Whole set:** one call writes every lesson's content.
-   - **Per lesson:** code writes a set brief (cast, the episode's beat from the arc, each lesson's items), then one call per lesson, all in parallel.
-   - **Rule, fixed before the test (placeholders):** whole set if under about 10% of lessons fail validation on the first try and a set is ready within about 5-10 minutes (the opening review of the quiz's misses, C4.17); otherwise per lesson.
+2. **Content call or calls.** Two call shapes are specified, sharing C5.3's inputs and differing only in size:
+   - **Whole set, the default (Omar, chat 39, D394):** one request writes every lesson's content, sent through the Batch API at half price (E.19).
+   - **Per lesson:** code writes a set brief (cast, the episode's beat from the arc, each lesson's items), then one call per lesson. Used directly for day one's first lesson and for a lesson a waiting learner needs before its batched set returns (E.19).
+   - **The generation test (C5.14) still runs both shapes** and reports cost and first-try validation failures for each; a switch to per lesson is a later call on those numbers. Replaces the chat-38 rule, whose 5-10 minute readiness target no longer applies under batching.
 3. **Validators** (C5.5), per lesson and per set.
 4. **Critic** (C5.6).
 5. **Failure path:** at most 3 attempts per lesson. The 2nd and 3rd are repairs: the exact validator or critic findings go back and only the flagged lines are rewritten. After the third, the slot becomes a code-built review lesson (C4.17) and the failure is logged. A failing lesson is never shown.
 6. **Audio** for every line (C9.4); then the set is released.
 
-**When:** the block plan at block end or plan reveal (C3.1, C3.12); the first set with the block; each later set after the previous set's weekly quiz, while the learner does the opening review of its misses. On day one the first lesson is generated alone first, covered by the plan reveal, and the rest of the set follows. If a set is not ready when a lesson is wanted, the lesson card says it is being prepared and offers Verb Lab, Focused Study or a review lesson; never a blank wait (D.10). A set generated before an absence of 7+ days and not started is regenerated (D348). Where generation runs, and that it continues with the app closed, is §E's (Q35).
+**When:** the block plan at block end or plan reveal (C3.1, C3.12); the first set with the block; each later set after the previous set's weekly quiz, while the learner does the opening review of its misses. On day one the first lesson is generated alone first, covered by the plan reveal, and the rest of the set follows. Batched, a set is usually ready within the hour and always within a day; at the default pace the next lesson is usually wanted a day or more after the quiz. If a set is not ready when a lesson is wanted, the lesson card says it is being prepared and offers Verb Lab, Focused Study or a review lesson; never a blank wait (D.10). If the set is still pending after about an hour while the learner is in the app, that lesson is written directly (E.19). A set generated before an absence of 7+ days and not started is regenerated (D348). Generation runs as server jobs that continue with the app closed (E.19).
 
 #### C5.5 Validators, all blocking (D56, D65, D379)
 Run by code on every generated lesson and set, and on every written-once artefact. A failure goes to the repair path (C5.4).
@@ -672,13 +672,13 @@ Each is capped, metered (C5.9) and degrades without blocking the learner (D.10).
 
 #### C5.12 Owned elsewhere
 - §C3: targets, sets, the word shortlist, expected dates. §C4: templates, slots and assembly. §C6: evidence, error routing, remedial selection. §C8: checkpoint mechanics. §C9: audio.
-- §E (R6, Q35): where generation runs and continues with the app closed, multi-minute calls, client cache for released sets, the gateway task list (E.9).
+- §E: background jobs, batching and direct fallback (E.19), the offline cache for released sets (E.20), the gateway's two call lists, server-side spend controls and the speech provider (E.9).
 - §F: content, `ai_call` and prompt-registry schemas. §G: gateway auth and provider keys. §H: report triage tooling.
 - R7 and §J: conjugation tables, grammar path and milestone catalogue, canonical explanations, situations and topic sets, the fictional name list, word and verb-form clips, and assembling the expert package (D315) from the generation test's output.
 
 #### C5.13 Principles check
 - Discharges: P10 (known-pool and story-coverage validators, live-reply checks), P3 and P4 (exposure counted by code per set, with carry-forward), P13 (recycling validator), P15 (remedial drills as written-once content), P21 in part (verb forms come from the tables, never conjugated by the model).
-- Defers: P7, P8, P9 → §C6 · P18 → §C8 · where generation runs → §E.
+- Defers: P7, P8, P9 → §C6 · P18 → §C8 · where generation runs → §E (E.19).
 - At risk: R4 (every sentence is model output; the critic is the same family as the writer; live turns are shown as generated). Mitigations: validators, a critic on a different Claude model, live-reply checks, the blind rotation and "sounded natural?" tap, confirmed errors becoming rules, the expert package. R9 (syntax tags rest on the model and the critic). R7 (pair and constituent checks inert until promotion). R2 (exposure counts hold only if the set is finished).
 
 #### C5.14 Generation test (D391)
@@ -1093,7 +1093,7 @@ Clips are made with the content they voice: shared clips once, a learner's sente
 - `human_recorded` flag plus the same path contract: a recorded file replaces a generated clip as a content edit, no code change, no migration. A custom voice from a Palestinian family member stays the best later option (D105); Azure's own custom voices need Microsoft's approval and are not planned. MVP ships synthetic voices only.
 
 #### C9.4 Production and transcribe-back (D388, D389)
-- **Line clips** are made at C5.4 step 6. Each is transcribed back with Azure speech-to-text on its Palestinian setting (`ar-PS`) and compared with its text by code, word by word after normalisation. A mismatch is remade once; a second mismatch leaves the line as text only, flagged and logged. This catches wrong words, not accent (R5).
+- **Line clips** are made at C5.4 step 6, by the job worker in steps of about 15 lines within the free tier's 20 synthesis requests a minute (E.9). Each is transcribed back with Azure speech-to-text on its Palestinian setting (`ar-PS`), through the real-time short-audio endpoint (fast and batch transcription are not on the free tier), and compared with its text by code, word by word after normalisation. A mismatch is remade once; a second mismatch leaves the line as text only, flagged and logged. This catches wrong words, not accent (R5).
 - **Word and verb-form clips** are made in a data job (R7, §J) and checked the same way.
 - **Live clips** are not transcribed back, because the learner is waiting on them; report-a-problem covers each clip.
 - Provider keys live only in server secrets (§G), never in the client or a committed file.
@@ -1102,7 +1102,7 @@ Clips are made with the content they voice: shared clips once, a learner's sente
 #### C9.5 Storage and delivery (D106)
 - Supabase Storage bucket, immutable public path derived from the key. The app fetches MP3s as static assets and holds no provider URL, key or voice id.
 - Client caching: Cache Storage via the service worker for persistence and offline, plus an in-memory session map. The unbounded in-memory Map that re-billed on every reload (harvest §6c) is retired.
-- When a set is released its clips are fetched into the client cache, and lesson start prefetches its own manifest (lesson and lesson check) in one batch, so a dropped connection does not kill audio. Extends D19. Client caching is §E's.
+- When a set is released its clips are fetched into the client cache, and lesson start prefetches its own manifest (lesson and lesson check) in one batch, so a dropped connection does not kill audio. Extends D19. Client caching is E.20's.
 
 #### C9.6 Playback (D107, D108)
 - Tap only, never autoplay (P5, C2.8). Replays are unlimited on every surface.
@@ -1198,7 +1198,7 @@ Owns track scoping and the engine config every earlier section defers to. Closes
 
 #### C10.6 Config (D118)
 - Config is a versioned JSON document in the repo, loaded by client and server. Not a Supabase table: a live-editable config table with no review trail is what produced `interleaving_config`, defaults written and never read (harvest §2).
-- Resolution happens once per session into a frozen object: base defaults → track overlay → learner-type overlay → learner Settings (harakaat toggle, typed production on).
+- Resolution happens once per session into frozen objects: base defaults → track overlay → learner-type overlay → learner overlay (block keys only, approved monthly-analysis changes, E.8, D400) → learner Settings (harakaat toggle, typed production on).
 - Features read the resolved object. No feature branches on track or learner type. Harvest §8's headline failure was `speaker_type` and `isAya` conditionals spread across 14 files; a CI grep gate rejects `learner_type ===` and `track ===` outside the resolver.
 - `runtime_flag` is a narrow override table, server-read only, restricted to an explicit allowlist of operational keys: hard budget caps and per-surface kill switches for the C5.7, C8.8 and C9.8 degrade paths. Every override logs actor and timestamp. A key not on the allowlist cannot be overridden at runtime, which is what stops the table becoming a shadow config store.
 - Build parameters are not config. Lesson templates and validator rules live with the generation pipeline (C5.4, C5.5); changing them is a new template or prompt version (C5.11).
@@ -1210,7 +1210,7 @@ Owns track scoping and the engine config every earlier section defers to. Closes
 | Class | Keys | Behaviour |
 |---|---|---|
 | Frozen | Scheduler intervals and ladder (C6.3), mastery and words-learned thresholds (C6.12), milestone evidence rules and block scoring (C6.14, C6.16; locked for the whole family test), modality mix (C3.6), word-level advance (C6.8), lesson-check threshold (C7.6), placement engine rules (C2.4) | Pinned at plan start. A change takes effect at the next phase boundary (C3.10) |
-| Block | Keys the monthly analysis tunes (C6.18): pace, intake and the sizing update rule (C3.7), four-kinds targets and skill weighting (C3.6), method choice, per-learner interval scaling | Pinned at block start. A change takes effect at the next block boundary, after approval by Marwan or Omar (D329) |
+| Block | Keys the monthly analysis tunes (C6.18): pace, intake and the sizing update rule (C3.7), four-kinds targets and skill weighting (C3.6), method choice, per-learner interval scaling | Pinned at block start. A change takes effect at the next block boundary, after approval by Marwan or Omar (D329), as a PR to that learner's overlay (E.8, D400) |
 | Hot | Caps and budgets (C5.9), audio thresholds (C9.6), checkpoint turn budgets (C8.2), copy, secondary card order (C1.2) | Effective immediately |
 
 - Frozen keys are read from the version the plan pinned, so a mid-test edit cannot silently redefine what a band, a learned word or a lesson-check outcome means across records already written. Recorded risk R6.
@@ -1463,7 +1463,7 @@ Defers: P1, P2, P3, P4, P8, P9, P12, P13 → C4.3, C4.13, §C6, counted at set g
 At risk: **P10** newly exposed, not newly weakened — D.8's Focused Study, My Vocabulary and TSV import sit outside the level ceiling, which D134's third regime covers deliberately; the dictionary-ref and romanization validators still apply. **P14** → R8: the typed-answer toggle is learner-set, so production-support withdrawal operates inside a ceiling the learner sets.
 
 ## E. Architecture
-Mechanisms behind §B to §D. Record shapes are §F, auth and RLS are §G, when a gate runs is §H; §E defines only the client seam to what §G owns. Approved chats 22, 23 and 27 (D212-D223, D229-D238, D249-D259).
+Mechanisms behind §B to §D. Record shapes are §F, auth and RLS are §G, when a gate runs is §H; §E defines only the client seam to what §G owns. Approved chats 22, 23 and 27 (D212-D223, D229-D238, D249-D259). Amended chat 39 (rework R6, D393-D406) for lessons written per learner on the server: background jobs (E.19), the offline content cache (E.20), shared pure logic (E.2), three config classes (E.8) and the grown runtime call list (E.9).
 
 ### E.1 Stack and dependency budget (D212, D214, D215)
 - TypeScript everywhere. esbuild is the only bundler, pinned exactly. No dev server, no framework CLI.
@@ -1481,14 +1481,16 @@ Mechanisms behind §B to §D. Record shapes are §F, auth and RLS are §G, when 
 - No barrel files. Imports static, relative, explicit extensions. `import()` only at split points declared in the build script, which the lint reads.
 - **No top-level `let`/`var` in `src/`**: module-level mutable state in engines is harvest's whole-state-sync failure. The single named exception is the store instance (E.4).
 - Tokens are authored in one machine-readable source and the CSS custom properties are generated at build, because E.15's contrast gate computes ratios from them and the colour-literal lint needs them parseable.
-- Three runtimes, closed list: **browser** (the whole app, a static PWA, no server of ours) · **Supabase Edge Functions in Deno** (model policy, prompts, gateway, `runtime_flag` reads — everything the client must not hold) · **Node in a cloud session** (`tools/`: build, lints, DR, authoring, never shipped).
-- Edge-function source lives in `supabase/functions/` in this repo. No runtime code is shared between browser and Deno: `shared/` holds type declarations and constants only, type-checked by both.
+- Three runtimes, closed list: **browser** (the whole app, a static PWA, no server of ours) · **Supabase Edge Functions in Deno** (model policy, prompts, gateway, `runtime_flag` reads, the job worker (E.19) — everything the client must not hold) · **Node in a cloud session** (`tools/`: build, lints, DR, the generation test, data jobs, the monthly analysis; never shipped).
+- **Postgres runs no application logic.** Supabase Cron (`pg_cron`) and `pg_net` only queue job steps and call the worker (E.19); no teaching, scoring or generation rule lives in SQL.
+- Edge-function source lives in `supabase/functions/` in this repo.
+- **`shared/` holds types, constants and pure logic used by more than one runtime (D397):** romanization and script checks, sound-alike grading (C4.6), rebuilding a token from its declared parts (C5.5), error classes (C6.10), milestone and block scoring (C6.14, C6.16). One copy, because grading in the browser, validators and live-reply checks in Deno, and the generation test and data jobs in Node must agree; three copies of the romanization rules drift. **Pure** means no I/O and no runtime globals (`window`, `document`, `Deno`, `process`, `fetch`, storage), and `shared/` imports only `shared/`; G-LINT enforces both. Erasable TypeScript only (no enums, no namespaces), so Node reads it through its built-in type stripping. Type-checked by both the `src/` and `supabase/functions/` projects.
 
 ### E.3 App shell, boot and routing (D229)
 - No router library. **The app is a single history entry**: no `pushState`, no hash. Boot reads the URL once for §G's sign-in token, then `replaceState` strips it. A history stack would let iOS swipe-back leave a session without the D157 save-and-exit confirm.
 - Back is in-app only. Each route declares `back: Route | 'confirm-exit' | null` — one level up (D.3), not a previous-screen stack.
 - `Route` is a closed typed union carrying its own params; screens switch exhaustively, so a route with no screen is a `tsc` error.
-- **Each route declares `chrome: 'tabs' | 'none'`** and the shell reads it. No screen can toggle chrome, which makes alphabet practice and the in-session quiz their own routes rather than flags — D144's no-display-flag rule applied to navigation.
+- **Each route declares `chrome: 'tabs' | 'none'`** and the shell reads it. No screen can toggle chrome, which makes alphabet practice, the lesson check and the weekly quiz their own routes rather than flags (names per D357) — D144's no-display-flag rule applied to navigation.
 - Boot: auth session → if none, auth route → one `loadBootstrap()` returning profile, track, `learner_track`, plan pointer, placement pointer and the resolver inputs in one round trip → D.3 stage resolution. §F decides whether that is a view, an RPC or N selects.
 - Screen-scoped Preact error boundary, plus an item-scoped one inside item-batched screens, because D.10 forbids an app-level error screen.
 
@@ -1506,7 +1508,8 @@ Mechanisms behind §B to §D. Record shapes are §F, auth and RLS are §G, when 
 - Every read crosses E.1's parse boundary as `unknown → Result<DomainValue, DataError>` through a hand-written parser that **maps row to domain inside the parser**, so no generated DB type leaves `data/` and a schema rename is one compile error rather than silent drift.
 - `DataError = {kind: 'offline' | 'auth' | 'server' | 'parse'}`. Nothing throws across the seam; screens map `kind` to D.10 copy tiers.
 - **Write split is binary, so there is no per-call judgement**: an append-only learner event (answer, `review_event`, report) goes through the outbox; anything the next render needs an id from (profile create, plan create, lesson start) is a direct call that fails loudly.
-- No Realtime in MVP, stated so it is not wired.
+- No Realtime in MVP, stated so it is not wired. A screen waiting on a server job reads that job's status by polling (E.19).
+- **Live milestone states, skill scores and capacity are computed on the server** by the shared scoring module (D398) and read through one data call. The app never downloads the answer history. Progress reads the stored `milestone_shown` rows (C6.14); the planner and Today's "keep it fresh" item read the live state.
 
 ### E.6 Offline queue and sync (D232, D180)
 - IndexedDB, one object store — not localStorage, which is synchronous, ~5MB and has no transactional append, which is how an answer goes missing between two paints.
@@ -1521,26 +1524,32 @@ Mechanisms behind §B to §D. Record shapes are §F, auth and RLS are §G, when 
 ### E.7 Service worker (D233, D254)
 - Registers on the production path only, as a build-time constant (E.10), so a preview bundle contains no registration call at all.
 - Precaches the E.10-emitted list — shell, fonts, token CSS, mascot — cache-first keyed by build hash, so a new build invalidates wholesale.
-- Audio cache-first and never revalidated, because C9.5 paths are immutable. Capped by entry count with LRU eviction, cap in config; the current lesson's manifest is never evicted.
-- **Every Supabase request is network-only and never cached**: a cached API response is the whole-state-sync failure in a new place.
+- Audio cache-first and never revalidated, because C9.5 paths are immutable. Capped by entry count with LRU eviction, cap in config; the clips of the current released set are never evicted (E.20).
+- **Every Supabase request is network-only and never cached by the service worker**: a cached API response is the whole-state-sync failure in a new place. Released content, which never changes, is cached in-page by `data/` (E.20), keyed by id and version.
 - **No wildcard navigation fallback. A request not in the precache list goes to network, navigations included.** Previews nest under the production scope, so a production service worker controls preview URLs whether or not previews register one; the SPA fallback that would serve production's shell at a preview path exists to support path routing, and E.3 has none. Offline still works, because a navigation to the production start URL is an exact precache hit. A test asserts a preview-path navigation is not served from cache.
 - The service worker does no sync and no queueing; E.6 is in-page. It is a cache and nothing else, which is also what makes it removable for E.16.
 
 ### E.8 Config resolver and pinning (D234, D238, C10.6, C10.7)
-- `src/config/` holds TS modules, not JSON, so the document type-checks: base plus track overlays plus learner-type overlays.
+- `src/config/` holds TS modules, not JSON, so the document type-checks: base plus track overlays plus learner-type overlays plus **learner overlays** (D400).
 - **The version is the content hash of the resolved document, emitted by the build.** A hand-bumped version can be missed, and a missed bump silently reuses one version across two documents, which is what R6 pins against.
-- `resolveConfig(track, learnerType, settings)` is pure, total and deep-freezes its output. Order: base → track → learner type → Settings.
+- `resolveConfig(track, learnerType, learner, settings)` is pure, total and deep-freezes its output. Order: base → track → learner type → learner → Settings.
+- **Learner overlays (D400)** are files at `src/config/learners/<profile id>.ts`, keyed by the opaque profile id, holding only block keys: their type excludes frozen and hot keys. They carry the monthly analysis's changes once Marwan or Omar approves them (C6.18, D329), and change only by PR, so every change has a review trail and a new content hash. A profile id appears nowhere else in `src/`.
+- **The monthly analysis (C6.18, D401)** is a Node script in `tools/analysis/`, run by Marwan or Omar in a cloud session with the database credential. It reads capacity, block snapshots, error classes, method results and check-ins, writes a report under `runs/`, and an approved change becomes a PR to a learner overlay. No app surface and no scheduler.
 - **A track overlay's type excludes the C10.5 learner-global keys**, so C10.5's prohibition is a compile error rather than a runtime check.
-- The resolver returns **two objects, `frozen` and `hot`**, not one, so C10.7's classes are mechanical per key instead of a judgement at every read site.
+- The resolver returns **three objects, `frozen`, `block` and `hot`** (D399), not one, so C10.7's classes are mechanical per key instead of a judgement at every read site. `frozen` is pinned at plan start, `block` on the block record at block start (C3.15), `hot` is read live.
 - **The client never reads `runtime_flag`** (C10.6 is server-read only). A kill switch reaches the client only as a degraded gateway response.
-- **The pinning record carries the resolved frozen document itself, not a version pointer.** A pointer has no runtime reader: a client on a later build cannot resolve a historical version, so the scheduler would read current frozen intervals for a plan pinned two versions back — the exact drift R6 exists to stop. A `src/config/` edit therefore cannot retroactively alter any record already written, and any build can read any record. The version hash is stored beside it for attribution. §F chooses the column; §E requires only that the document travels with the record.
+- **The pinning record carries the resolved frozen document itself, not a version pointer.** A pointer has no runtime reader: a client on a later build cannot resolve a historical version, so the scheduler would read current frozen intervals for a plan pinned two versions back — the exact drift R6 exists to stop. A `src/config/` edit therefore cannot retroactively alter any record already written, and any build can read any record. The version hash is stored beside it for attribution. The block record carries the resolved `block` document the same way. §F chooses the column; §E requires only that the document travels with the record.
 
 ### E.9 AI gateway and audio seams (D235, D236)
-- **Gateway.** `data/gateway.ts`, one function `callGateway(task, input, {signal})` over the closed C5.7 task set. **The request type has no `model` and no `max_tokens` field**, so C5.8's client-never-sends rule is structural rather than a review item.
+- **Gateway.** `data/gateway.ts`, one function `callGateway(task, input, {signal})` over a closed task union. **The request type has no `model`, no effort and no `max_tokens` field**, so C5.8's client-never-sends rule is structural rather than a review item.
+- **Two closed lists (D396), from C5.7.** *Client-callable through the gateway:* conversation-lesson character turn, conversation evaluation, checkpoint turn, retelling tags, "why? still unclear", custom-topic mapping, partner turn, voicing a live turn on tap. *Server-only jobs (E.19), with no client entry point:* block plan; lesson content, critic and repairs; voicing and transcribing a set's lines. A tampered client therefore cannot start generation or spend outside the live calls' caps.
+- **Live-reply checks run on the server before the reply returns** (C5.7, D366): tokens resolve, blocked MSA words, romanization in scheme, one regeneration; the checks are the shared module (E.2).
+- **Spend controls are server-side (D403):** the set's reservation before its request is sent, C5.9's priority order, the soft-cap model switch and its one-line notice (C5.8), and the blind one-set-in-four rotation, all in the job worker and the gateway. Batch calls are metered at their actual, discounted cost. The calendar month for the caps is GMT.
 - Three-way result: `ok` | `degraded(reason)` | `failed`. **A degrade is a value, not an error**, because D.10 requires the learner path to continue and a throw puts it in the error branch.
 - The client retries a transport failure once and **never retries a degrade**, which would double-bill; bounded retry with backoff is server-side per C5.10. Every call is abortable and every caller ties the signal to unmount, so a checkpoint turn cannot bill after save-and-exit. A per-task client deadline comes from `hot` config; a deadline hit is `failed`, not `degraded`. No streaming in MVP. `ai_call` rows are written server-side only.
+- **Speech provider (D404).** Azure text-to-speech and speech-to-text sit behind one server-side provider seam in Deno, key in server secrets (§G). Set lines are voiced by the job worker in steps of about 15 lines, throttled to the free tier's 20 synthesis requests a minute, and transcribed back through the real-time short-audio endpoint, whose 5 free audio hours a month cover about 80 estimated minutes for three learners (moderate confidence); fast and batch transcription are not on the free tier. Word, verb-form, situation and drill clips are voiced ahead in data jobs, so only model-written lines wait on a set. Throughput is measured at the listening-page run (§J) before the tier is relied on.
 - **Audio.** `audioUrl(key)` is a pure function in `domain/` over a bucket base in `config/`: the path derives from the key, so there is no lookup round trip and no provider URL, key or voice id in the client.
-- Three tiers: Cache Storage → **bounded** in-memory LRU → network. Object URLs are revoked on eviction, or the leak replaces it. `prefetchManifest(keys)` fires at lesson start and is never awaited, so playback does not wait on it.
+- Three tiers: Cache Storage → **bounded** in-memory LRU → network. Object URLs are revoked on eviction, or the leak replaces it. `prefetchManifest(keys)` fires when a set is released (E.20) and again at lesson start, and is never awaited, so playback does not wait on it.
 - **One app-scoped `HTMLAudioElement`, unlocked on the first tap and reused for every clip**, because iOS ties playback to the gesture-unlocked element. It is held through the E.4 store seam rather than at module scope, so E.2's exception stays at exactly one. Slow is `playbackRate = 0.75` on that element, no second asset.
 - The audio module reports failure only; the **screen** decides C9.7's swap to the script counterpart, because the audio module must not know what is graded.
 
@@ -1565,14 +1574,14 @@ Mechanisms behind §B to §D. Record shapes are §F, auth and RLS are §G, when 
 ### E.12 Hosting, CI and previews (D213, D253, D254)
 - GitHub Pages, built by GitHub Actions from source. One vendor, no new account, and the deploy configuration is a workflow file in the repo rather than dashboard state — untracked infrastructure is a named harvest failure. Site serves at `/hoopoe/`; a custom domain later is a DNS change.
 - **Served source is a `gh-pages` branch**: production at the branch root, previews in `pr-<n>/` directories, deploys as scoped commits. Pages' artifact deploy replaces the whole site, so production and previews cannot coexist in it. This does not reintroduce what D212 removed: those bytes are never on `main`, never a merge source and never reviewed as one tree with source, which is what the drift class requires.
-- Workflows: `ci.yml` runs the gates job and the build job on `pull_request` and on push to `main`, then deploys; `cleanup.yml` deletes `pr-<n>/` on PR close, or the branch grows forever.
+- Workflows: `ci.yml` runs the gates job and the build job on `pull_request` and on push to `main`, then deploys; `cleanup.yml` deletes `pr-<n>/` on PR close, or the branch grows forever; `keepalive.yml` is E.19's keep-alive read.
 - **Deploy only when `head.repo.full_name == github.repository`, and on `pull_request`, never `pull_request_target`.** Otherwise a fork PR runs untrusted code holding the `gh-pages` write token.
 - Concurrency: per-ref with cancel-in-progress for gates; a single serialized group for `gh-pages` pushes with cancel-in-progress **false**, because it is one branch with many writers.
 - Actions pinned by commit SHA, not tag — the same argument as E.1's exact esbuild pin, applied where the supply-chain surface actually is. Node pinned in `.nvmrc`. `npm ci` from a committed lockfile.
 - **`npm run gate:*` is the only invocation path.** The workflow calls nothing else, so CI and a cloud session cannot drift in how a gate runs. `npm run gates` runs all seven.
 - A PR's preview build **is** G-BUILD, so the preview is the artefact of the gate passing. The preview URL is posted as one comment, updated in place.
 - Previews write to the **production** Supabase project. D222's disposable probe table covers the walking skeleton; §G owns it in general.
-- The workflow builds static output and never touches the database, so it does not reintroduce the reason Supabase's GitHub integration is disconnected.
+- The workflow builds static output and never touches the database, so it does not reintroduce the reason Supabase's GitHub integration is disconnected. **One exception (D405):** `keepalive.yml` reads one public row through the REST API with the public key, read-only and holding no secret (E.19).
 
 ### E.13 Generated DB types (D214, D255)
 - `tools/db/gen-types.sh` **is** the recorded command — a script that gets run, not prose beside a file that drifts. It writes `src/data/database.types.ts`, committed.
@@ -1602,9 +1611,11 @@ Seven gates, closed. §E names each gate and what fails it; §H owns when each r
 | G-CONTRAST | ratios computed from the token source | a role below its floor · a semantic token with no role · a component token aliasing a primitive |
 | G-FONTRENDER | font tables plus the shaping-trace diff | a missing layout feature · incomplete Arabic coverage · any shaping-trace diff |
 
-G-LINT rules: import cycle · layer violation against E.2's matrix · unused export · barrel file · top-level `let`/`var` in `src/` outside the named exception · empty `catch` or `.catch(() => {})` · `style=` in a component · duplicate CSS selector · colour literal outside the primitive layer · `import()` outside a declared split point · `dataActions` imported outside `data/**` or `ui/app/**` · `@supabase/supabase-js` or `fetch(` outside `data/**` · `localStorage` or `indexedDB` outside the two persistence modules named in the lint config · any `preact/compat` import · **a leading-slash URL literal in `src/`** (E.16) · the config-literal rule: `learner_type ===`, `track ===`, `.learnerType ===`, `switch (learnerType)` and the literals `'heritage'`, `'beginner'`, `'palestinian'` anywhere outside `src/config/`, because a bare grep is evaded by property access.
+G-LINT rules: import cycle · layer violation against E.2's matrix · unused export · barrel file · top-level `let`/`var` in `src/` outside the named exception · empty `catch` or `.catch(() => {})` · `style=` in a component · duplicate CSS selector · colour literal outside the primitive layer · `import()` outside a declared split point · `dataActions` imported outside `data/**` or `ui/app/**` · `@supabase/supabase-js` or `fetch(` outside `data/**` · `localStorage` or `indexedDB` outside the persistence modules named in the lint config, which gains E.20's content cache · any `preact/compat` import · **a leading-slash URL literal in `src/`** (E.16) · **in `shared/`: an import from outside `shared/`, or a runtime global (`window`, `document`, `Deno`, `process`, `fetch`, `localStorage`, `indexedDB`)** (E.2, D397) · the config-literal rule: `learner_type ===`, `track ===`, `.learnerType ===`, `switch (learnerType)` and the literals `'heritage'`, `'beginner'`, `'palestinian'` anywhere outside `src/config/`, because a bare grep is evaded by property access.
 
 G-CONTRAST detail: 4.5:1 body, 3:1 large text and any meaningful control boundary, measured against the **lightest** surface token in the declared elevation set, not the base, because elevation is lighter surfaces. **Each semantic token declares a role** — `body-text`, `large-text`, `boundary` or `decorative` — and the gate reads roles rather than a hand-maintained pair list, whose failure mode is a new token silently unchecked. **A token with no role fails**: default-deny is the load-bearing half. **A component-layer token may only alias a semantic token**, or it would carry no role and still not be a colour literal, so nothing would check it.
+
+**Walking skeleton (D222, D406, closes Q31):** it runs all seven gates, not five, and beyond D222's list proves two R6 mechanisms: one job step that completes after the app is closed (E.19), and one released lesson that opens in airplane mode (E.20). The font gate needs the subset learning face early; the fonts are OFL, so that costs one asset run.
 
 ### E.16 Portability and the native-app path (D259, B6)
 The B6 target is a **Capacitor wrapper of the same bundle**, and §E commits to the properties that keep it a wrapper rather than a rewrite, not to the vendor. Four already hold and one is new:
@@ -1617,16 +1628,35 @@ The B6 target is a **Capacitor wrapper of the same bundle**, and §E commits to 
 Explicitly not done now: no Capacitor dependency, no native project in the repo, no abstraction layer over native APIs. Sign-in on an installed app (Q13) and push notifications are §G and B6, not §E.
 
 ### E.17 Owned elsewhere
-- **§F**: every record shape §E moves — the outbox payloads, the E.8 pinning column, `loadBootstrap`'s shape as a view, an RPC or N selects, and the D222 `skeleton_probe` table that is dropped when §F lands.
-- **§G**: auth, RLS, the two sign-in deep links, the gateway's server side, and preview builds writing to the production project.
+- **§F**: every record shape §E moves — the outbox payloads, the E.8 pinning column and the block record's resolved block document, `loadBootstrap`'s shape as a view, an RPC or N selects, the E.19 job record, the E.20 cache keys, the public keep-alive row, and the D222 `skeleton_probe` table that is dropped when §F lands.
+- **§G**: auth, RLS, the two sign-in deep links, the gateway's server side, the worker's authentication when Cron calls it (secret in Supabase Vault), the Anthropic and Azure keys in server secrets, the keep-alive row's read policy, and preview builds writing to the production project.
 - **§H**: when each E.15 gate runs, who deploys edge functions, and the report path E.6's poison entries file through.
-- **§J**: the `api.supabase.com` prerequisite for E.13, and enabling Pages on the repo before the first deploy.
+- **§J**: the `api.supabase.com` prerequisite for E.13, enabling Pages on the repo before the first deploy, enabling `pg_cron` and `pg_net` on the project, creating the Azure Speech resource on the free tier, and measuring its throughput at the listening-page run (E.9).
 - **§I**: the B6 wrapper proof, which E.16 makes cheap and does not itself demonstrate.
 
 ### E.18 Principles check
-Discharges: none newly — §E is mechanism, and every principle it touches is discharged in §C or §D. What it does discharge is **R6's mitigation** (E.8): the pinning record carries the resolved frozen document, so a `src/config/` edit cannot retroactively redefine a band, a learned word or a quiz outcome for records already written, and the build emits the version hash rather than a person remembering to bump it.
+Discharges: none newly — §E is mechanism, and every principle it touches is discharged in §C or §D. What it does discharge is **R6's mitigation** (E.8): the pinning record carries the resolved frozen document, and the block record its resolved block document, so a `src/config/` edit cannot retroactively redefine a band, a learned word or a lesson-check outcome for records already written, and the build emits the version hash rather than a person remembering to bump it. Rework R6 (chat 39) adds mechanism only: **P10** keeps its validators on the server, where the client cannot bypass them, and a lesson is readable only once released (E.19); **P5** gains offline playback of a released set's clips (E.20).
 Defers: P1, P2, P3, P4, P12, P13, P15, P16 → §C, untouched by §E · **P5** → C9 and D.12, with E.9 supplying tap-only playback, the single unlocked element and the C9.7 swap decided by the screen rather than by the audio module · **P6** → C4.8 and D.2, with E.4's ownership rule keeping `script_stage` server-canonical so a rung cannot advance on device state · P11, P17, P18 → §C and §D.
-At risk: **P7, P8, P9** → E.6's boot overlay. A timed-out boot flush resolves position from server records with pending entries applied as a forward-only local overlay, the single place C1.5's "never device state" is bent, and mastery, intervals and the daily rate limit all read position. Mitigated by its bounds rather than by wording: pending-only, forward-only, discarded the moment the flush lands, and every entry in it is an event already durably queued, so the overlay can only show the position the server is about to hold. Not recorded as a new risk on that basis. **P14 → R8 unchanged**, and **P10 → R7** unchanged, both owned outside §E.
+At risk: **P7, P8, P9** → E.6's boot overlay. A timed-out boot flush resolves position from server records with pending entries applied as a forward-only local overlay, the single place C1.5's "never device state" is bent, and mastery, intervals and the daily rate limit all read position. Mitigated by its bounds rather than by wording: pending-only, forward-only, discarded the moment the flush lands, and every entry in it is an event already durably queued, so the overlay can only show the position the server is about to hold. Not recorded as a new risk on that basis. **P14 → R8 unchanged**, and **P10 → R7** unchanged, both owned outside §E. **R4 and R9 unchanged** by R6: where validators run does not change what they can prove. One weakness carried with a mitigation, not a risk row: batching (E.19) can leave a learner without the next set for up to a day; mitigated by the direct fallback after about an hour, and the review, Verb Lab and Focused Study offered meanwhile (C5.4, D.10).
+
+
+### E.19 Background jobs (D393, D394, D395, D405)
+- **Why a job runner.** Sets, block plans and their clips are written while the app may be closed (C5.4). An edge-function invocation lasts at most **150 seconds** of wall-clock time on the free plan (400 on paid) and 2 seconds of CPU, and a background task (`EdgeRuntime.waitUntil`) shares the same limit (Supabase docs, confirmed chat 39), so no long call runs inside one invocation and a worker is never durable on its own.
+- **Job record in Postgres** (shape §F): kind, learner, input fingerprint (C5.11), current step, status, attempts, batch id, cost reserved, timestamps. Progress lives in the record, so a killed invocation loses at most one step.
+- **One short step per invocation:** submit a request, collect a result, run validators, submit a repair, voice and transcribe about 15 lines, release. Each finished step writes the next step and a database trigger calls the worker at once through `pg_net`. **Supabase Cron** runs one tick every few minutes (config) that collects finished batches and restarts any step stalled past its timeout. Supabase advises at most 8 concurrent Cron jobs; this uses one.
+- **Jobs start only on the server, from learner events the app writes (D395):** placement completed (block plan and day one's first lesson), weekly quiz completed (the next set, and the block-end check that may plan the next block), return after 7+ days (C3.10: regenerating an unstarted set, the probe's re-plan), and the first open after a time-cap block end (block plan). The app never starts a job or names a model. A weekly quiz finished offline starts generation when its answers sync (E.6).
+- **Batch by default (D394).** When no screen waits, sets (a whole set in one request, C5.4), block plans and repairs go through Anthropic's Message Batches API at half the price. Results arrive within 24 hours, usually much sooner; the tick collects them. Reassess if batching proves too slow (Omar, chat 39).
+- **Direct calls when someone waits:** the block plan at plan reveal (C3.12), day one's first lesson (C5.4), and a lesson the learner wants while its set has been pending for **about an hour** (hot config, placeholder). That lesson alone is written by a direct per-lesson call from a code-built brief (C5.4's per-lesson shape); when the batch returns, its version of that lesson is discarded, because a batch cancels only as a whole. A direct call must finish inside the 150-second limit; the generation test measures it (C5.14).
+- **Waiting screens:** the app may read one job's status, polling every few seconds, only while a screen waits on it (plan reveal, the "being prepared" card). No Realtime (E.5).
+- **A lesson is readable only once released**, after validators, critic and audio pass (C5.4, C9.10). The release flag is set by the worker; read access to unreleased content is closed by RLS (§G), so "a failing lesson is never shown" does not rest on client code.
+- **Keep-alive (D405).** The project stays on the free plan, which pauses after about 7 days without enough database activity; Supabase does not reliably count Cron runs as activity. `keepalive.yml` runs every Monday and Thursday and reads one public row through the REST API with the public key. Twice a week survives one missed run. A pause still emails a warning first and is restored from the dashboard (`CLAUDE.md`).
+
+### E.20 Offline content cache (D402)
+- Released content never changes (C5.11), so caching it cannot serve stale learner state, which is the reason E.7 caches no Supabase response. `data/content-cache.ts` keeps in IndexedDB the current and next released set (lesson content, scripted exchanges, lesson-check content) and the conjugation-table cells and dictionary rows they reference, keyed by id and version. A finished set is evicted.
+- Learner state (the item store, milestone states, plan position) is never cached; it stays server-canonical per E.4 and E.6.
+- When a set is released, its clip manifest is fetched into Cache Storage (E.7, C9.5), and those clips are not evicted while the set is current. A released set therefore plays offline end to end.
+- Size: well under the browser's per-site quota; Storage holds under about 150 MB for three learners by day 90 against the free plan's 1 GB (moderate confidence).
+- iOS may clear a non-installed web app's storage; the cache then refetches online. Only the outbox (E.6) holds data that cannot be refetched, and that risk predates this section.
 
 ## F to J
 Not yet specified.
